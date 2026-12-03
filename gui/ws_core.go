@@ -245,6 +245,7 @@ type workspace struct {
 	// used again.
 	editing     bool
 	focusEditor bool
+	edFocused   bool
 	// the preview editor's caret as of the last frame, to see a click
 	pvSelKey               string
 	pvSelHead, pvSelAnchor int

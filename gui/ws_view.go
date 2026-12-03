@@ -34,7 +34,7 @@ func (a *App) View(c *ui.Context) {
 
 	c.OnShortcut(ui.Cmd, ui.KeyK, a.openPalette)
 	c.OnShortcut(ui.Cmd, ui.Key1, func() { a.setTab(0) })
-	c.OnShortcut(ui.Cmd, ui.KeyF, func() { a.setTab(1); w.focusFnd = true })
+	c.OnShortcut(ui.Cmd, ui.KeyF, a.showFind)
 	c.OnShortcut(ui.Cmd, ui.KeyG, a.NextMatch)
 	c.OnShortcut(ui.Cmd|ui.Shift, ui.KeyG, a.PrevMatch)
 	c.OnShortcut(ui.Cmd|ui.Alt, ui.KeyEnter, func() {

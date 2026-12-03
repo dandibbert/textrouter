@@ -122,6 +122,9 @@ func (a *App) findNow() *findInfo {
 	if f0.scoped {
 		sig += fmt.Sprint("\x00scope", f0.scope)
 	}
+	if a.ws.cache == nil {
+		a.refreshCaches()
+	}
 	key := "f:" + sig + "\x00" + o.Replace
 	if v, ok := a.ws.cache[key]; ok {
 		return v.(*findInfo)
@@ -526,7 +529,7 @@ func (a *App) findBoxes(c *ui.Context, k tokens, locked bool) {
 				in.TextRanges(patternRanges(k, fo.opts.Find)...)
 			}
 			if w.focusFnd {
-				in.Focus()
+				in.Focus().SetTextSelection(0, utf8.RuneCountInString(fo.opts.Find))
 				w.focusFnd = false
 			}
 			if in.Changed() {

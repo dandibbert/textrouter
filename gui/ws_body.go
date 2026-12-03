@@ -260,6 +260,9 @@ func (a *App) bodyCard(c *ui.Context, k tokens) {
 					ev.Focus()
 					w.focusEditor = false
 				}
+				w.edFocused = ev.Focused()
+			} else {
+				w.edFocused = false
 			}
 			a.ticksView(c, st, pv, curLine)
 		})

@@ -2,6 +2,8 @@ package gui
 
 import (
 	"fmt"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/dandibbert/textrouter/engine"
 	"github.com/egoist/mygo/ui"
@@ -228,7 +230,74 @@ const clipCopyName = "剪贴板副本"
 // ShowClipboard makes the clipboard workspace current.
 func (a *App) ShowClipboard() { a.switchDoc(0) }
 
-func (a *App) showFind() { a.setTab(1); a.ws.focusFnd = true }
+// selectedFindKeyword returns the workspace editor's selected keyword when a
+// single-line non-empty keyword is actively selected in the workspace, along
+// with its starting rune offset in the document.
+func (a *App) selectedFindKeyword() (string, int, bool) {
+	if (a.Page != PageClipboard && a.Page != "") || a.paletteOpen {
+		return "", 0, false
+	}
+	if a.ws.tab == 1 && !a.ws.editing && !a.ws.edFocused {
+		return "", 0, false
+	}
+	if a.ed == nil {
+		return "", 0, false
+	}
+	sels := a.selections()
+	if len(sels) == 0 {
+		return "", 0, false
+	}
+	s := a.ed.Selection()
+	if s.Start() == s.End() {
+		s = sels[0]
+	}
+	if s.Start() < 0 || s.End() > len(a.Text) || s.Start() >= s.End() {
+		return "", 0, false
+	}
+	txt := a.ed.Buffer.Slice(s.Start(), s.End())
+	if txt == "" || strings.ContainsAny(txt, "\r\n") {
+		return "", 0, false
+	}
+	if len(sels) > 1 {
+		for _, other := range sels {
+			if other.Start() < 0 || other.End() > len(a.Text) || a.ed.Buffer.Slice(other.Start(), other.End()) != txt {
+				return "", 0, false
+			}
+		}
+	}
+	return txt, utf8.RuneCountInString(a.Text[:s.Start()]), true
+}
+
+func (a *App) showFind() {
+	a.syncEditor()
+	a.refreshCaches()
+	w := &a.ws
+	if seed, selStart, ok := a.selectedFindKeyword(); ok {
+		a.setTab(1)
+		a.find.modeIdx = 0
+		a.find.opts.Find = seed
+		w.find.scoped = false
+		w.find.pat.applied, w.find.pat.saved = "", nil
+		w.find.reset()
+		w.editing = false
+		w.focusFnd = true
+		fi := a.findNow()
+		for i, m := range fi.res.matches {
+			if m.Start == selStart {
+				w.find.cur = i
+				w.find.list.ScrollTo(i, ui.Center)
+				break
+			}
+		}
+		return
+	}
+	wasTab := w.tab
+	a.setTab(1)
+	if wasTab == 1 && (w.editing || w.edFocused) {
+		a.captureScope()
+	}
+	w.focusFnd = true
+}
 
 // toggleInspector switches the right column to "cleaners" or "find".
 func (a *App) toggleInspector(tab string) {

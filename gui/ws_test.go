@@ -1175,3 +1175,83 @@ func TestTitleBarManyTabsDoNotOverflow(t *testing.T) {
 	}
 }
 
+func TestCmdFSeedsFindFromSelection(t *testing.T) {
+	text := "第一行 关键词(1) 示例\n第二行 关键词(1) 再次出现\n第三行 其他文字"
+	a, tt := newApp(t, text)
+	a.find.modeIdx = 1 // regex mode beforehand; literal keyword selection should still match cleanly
+	settle(tt, 2)
+
+	// Select the second occurrence of "关键词(1)" while on the 清理 tab.
+	second := strings.LastIndex(text, "关键词(1)")
+	a.ed.Select(second, second+len("关键词(1)"))
+	tt.Key(ui.Cmd, ui.KeyF)
+	settle(tt, 2)
+
+	if a.ws.tab != 1 {
+		t.Fatalf("tab = %d, want 1", a.ws.tab)
+	}
+	if a.find.opts.Find != "关键词(1)" {
+		t.Fatalf("find box = %q, want %q", a.find.opts.Find, "关键词(1)")
+	}
+	if a.find.modeIdx != 0 {
+		t.Fatalf("modeIdx = %d, want 0 (literal)", a.find.modeIdx)
+	}
+	if a.ws.find.scoped {
+		t.Fatal("single-line keyword Cmd+F should search whole document, not only selection")
+	}
+	if a.ws.find.cur != 1 {
+		t.Fatalf("cur = %d, want 1 (selected occurrence)", a.ws.find.cur)
+	}
+	if !tt.HasText("第 2 / 2 处 · 第 2 行") {
+		t.Fatalf("status missing 2/2: %q", tt.Texts())
+	}
+	if !tt.Focused("查找") {
+		t.Fatal("find input not focused")
+	}
+
+	// While focus stays in the find box, typing replaces the seeded keyword and
+	// pressing Cmd+F again must not overwrite it with the editor's inactive selection.
+	tt.Type("其他")
+	settle(tt, 2)
+	if a.find.opts.Find != "其他" {
+		t.Fatalf("typed query = %q, want %q", a.find.opts.Find, "其他")
+	}
+	tt.Key(ui.Cmd, ui.KeyF)
+	settle(tt, 2)
+	if a.find.opts.Find != "其他" {
+		t.Fatalf("Cmd+F inside find box overwrote query to %q", a.find.opts.Find)
+	}
+
+	// Clicking back into the workspace text to select a new keyword and pressing
+	// Cmd+F updates the find box and shows the matches preview again.
+	if err := tt.Click("剪贴板文本"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt, 2)
+	start := strings.Index(text, "示例")
+	a.ed.Select(start, start+len("示例"))
+	tt.Key(ui.Cmd, ui.KeyF)
+	settle(tt, 2)
+	if a.find.opts.Find != "示例" || a.ws.editing {
+		t.Fatalf("after reselecting in workspace: find=%q editing=%v", a.find.opts.Find, a.ws.editing)
+	}
+}
+
+func TestCmdFMultilineKeepsSelectionScope(t *testing.T) {
+	text := "alpha one\nalpha two\nalpha three"
+	a, tt := newApp(t, text)
+	a.find.opts.Find = "alpha"
+	settle(tt, 2)
+
+	end := strings.Index(text, "\nalpha three")
+	a.ed.Select(0, end)
+	tt.Key(ui.Cmd, ui.KeyF)
+	settle(tt, 2)
+
+	if a.find.opts.Find != "alpha" {
+		t.Fatalf("multiline selection overwrote find box: %q", a.find.opts.Find)
+	}
+	if !a.ws.find.scoped || !tt.HasText("仅选区 ×") || !tt.HasText("2 处") {
+		t.Fatalf("multiline Cmd+F should scope to selection: scoped=%v texts=%q", a.ws.find.scoped, tt.Texts())
+	}
+}

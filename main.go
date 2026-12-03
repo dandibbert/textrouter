@@ -319,6 +319,21 @@ func main() {
 		run := func(fn func()) func(*mygo.MenuItem, *mygo.Window) {
 			return func(*mygo.MenuItem, *mygo.Window) { d.win.Update(fn) }
 		}
+		withDesk := func(fn func(*gui.App)) func(*mygo.MenuItem, *mygo.Window) {
+			return func(_ *mygo.MenuItem, w *mygo.Window) {
+				desk := d
+				if w != nil {
+					if got := desks[w]; got != nil && got.app != nil {
+						desk = got
+					}
+				}
+				if desk.win == nil || desk.app == nil {
+					return
+				}
+				app := desk.app
+				desk.win.Update(func() { fn(app) })
+			}
+		}
 		mygo.App.SetMenu(mygo.NewMenu([]*mygo.MenuItem{
 			{Role: mygo.RoleAppMenu},
 			{Role: mygo.RoleEditMenu},
@@ -330,22 +345,10 @@ func main() {
 				mygo.Separator(),
 				// Not RoleClose: that shortcut closes the window. ⌘W closes
 				// the current file tab, and asks when the file has unsaved edits.
-				{Label: "关闭标签", Accelerator: "CmdOrCtrl+W", Click: func(_ *mygo.MenuItem, w *mygo.Window) {
-					desk := d
-					if w != nil {
-						if got := desks[w]; got != nil && got.app != nil {
-							desk = got
-						}
-					}
-					if desk.win == nil || desk.app == nil {
-						return
-					}
-					app := desk.app
-					desk.win.Update(func() { app.CloseCurrentTab() })
-				}},
+				{Label: "关闭标签", Accelerator: "CmdOrCtrl+W", Click: withDesk((*gui.App).CloseCurrentTab)},
 			}},
 			{Label: "查找", Submenu: []*mygo.MenuItem{
-				{Label: "查找替换", Accelerator: "CmdOrCtrl+F", Click: run(a.ShowFind)},
+				{Label: "查找替换", Accelerator: "CmdOrCtrl+F", Click: withDesk((*gui.App).ShowFind)},
 			}},
 			{Label: "工具", Submenu: []*mygo.MenuItem{
 				{Label: "批量替换…", Accelerator: "CmdOrCtrl+Shift+R", Click: goPage(gui.PageBatch)},
