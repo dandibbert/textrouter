@@ -62,6 +62,7 @@ func (a *App) replaceAll(s string) {
 	}
 	a.Text = buf.String()
 	a.edVer, a.edSynced = buf.Version(), a.Text
+	a.refreshCaches()
 }
 
 func commonPrefix(a, b string) int {

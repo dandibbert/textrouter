@@ -116,41 +116,42 @@ type findInfo struct {
 
 // findNow is the matches of the find boxes in the text, found once per change.
 func (a *App) findNow() *findInfo {
+	a.refreshCaches()
 	o := a.find.options()
 	sig := fmt.Sprint(o.Find, "\x00", o.Regex, o.MatchCase, o.RegexOptions)
 	f0 := &a.ws.find
 	if f0.scoped {
 		sig += fmt.Sprint("\x00scope", f0.scope)
 	}
-	if a.ws.cache == nil {
-		a.refreshCaches()
-	}
 	key := "f:" + sig + "\x00" + o.Replace
+	var fi *findInfo
 	if v, ok := a.ws.cache[key]; ok {
-		return v.(*findInfo)
-	}
-	ms, err := o.FindAll(a.Text, 0)
-	if f0.scoped {
-		var in []engine.Match
+		fi = v.(*findInfo)
+	} else {
+		ms, err := o.FindAll(a.Text, 0)
+		if f0.scoped {
+			var in []engine.Match
+			for _, m := range ms {
+				if m.Start >= f0.scope[0] && m.End <= f0.scope[1] {
+					in = append(in, m)
+				}
+			}
+			ms = in
+		}
+		fi = &findInfo{res: findResult{matches: ms, err: err, out: a.Text}}
+		r := []rune(a.Text)
+		line, at := 0, 0
 		for _, m := range ms {
-			if m.Start >= f0.scope[0] && m.End <= f0.scope[1] {
-				in = append(in, m)
+			for ; at < m.Start && at < len(r); at++ {
+				if r[at] == '\n' {
+					line++
+				}
 			}
+			fi.lines = append(fi.lines, line)
 		}
-		ms = in
+		a.ws.cache[key] = fi
 	}
-	fi := &findInfo{res: findResult{matches: ms, err: err, out: a.Text}}
-	r := []rune(a.Text)
-	line, at := 0, 0
-	for _, m := range ms {
-		for ; at < m.Start && at < len(r); at++ {
-			if r[at] == '\n' {
-				line++
-			}
-		}
-		fi.lines = append(fi.lines, line)
-	}
-	a.ws.cache[key] = fi
+	ms := fi.res.matches
 	// New matches: start again from the first (or from where a replacement
 	// left off), and forget which were unchecked.
 	f := &a.ws.find
@@ -165,6 +166,9 @@ func (a *App) findNow() *findInfo {
 	}
 	if f.cur >= len(ms) {
 		f.cur = max(len(ms)-1, 0)
+	}
+	if f.cur < 0 {
+		f.cur = 0
 	}
 	return fi
 }
@@ -235,7 +239,8 @@ func (a *App) findStatus() string {
 	case len(fi.res.matches) == 0:
 		return "没有匹配"
 	}
-	s := fmt.Sprintf("第 %d / %d 处 · 第 %d 行", f.cur+1, len(fi.res.matches), fi.lines[f.cur]+1)
+	cur := min(max(f.cur, 0), len(fi.res.matches)-1)
+	s := fmt.Sprintf("第 %d / %d 处 · 第 %d 行", cur+1, len(fi.res.matches), fi.lines[cur]+1)
 	if n := len(f.skip); n > 0 {
 		s += fmt.Sprintf(" · 跳过 %d", n)
 	}
@@ -474,7 +479,7 @@ func (a *App) findTab(c *ui.Context, k tokens) {
 				ui.Text(c, f.errMsg).FontSize(12).TextColor(Ink).Wrap().Grow(1).MinWidth(0)
 			})
 		}
-		if fo.modeIdx == 1 && n > 0 && !hasErr {
+		if fo.modeIdx == 1 && n > 0 && !hasErr && f.cur >= 0 && f.cur < n {
 			a.groupChips(c, res.matches[f.cur])
 		}
 		if f.explain {
@@ -825,7 +830,8 @@ func (a *App) matchList(c *ui.Context, k tokens, fi *findInfo, o engine.FindOpti
 // contextOf cuts a match and the text around it, on its lines, to what a
 // 32px row can show: 12 characters before, 26 of the match, 24 after.
 func contextOf(r []rune, m engine.Match) (before, hit, after string) {
-	s, e := m.Start, min(m.End, len(r))
+	s := min(max(m.Start, 0), len(r))
+	e := min(max(m.End, s), len(r))
 	bs := s
 	for bs > 0 && s-bs < 12 && r[bs-1] != '\n' {
 		bs--

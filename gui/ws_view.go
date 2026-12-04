@@ -55,6 +55,7 @@ func (a *App) View(c *ui.Context) {
 	w.frameHov = ""
 	ui.Column(c).Fill().Background(Ground).Children(func() {
 		a.titleBar(c, k)
+		a.refreshCaches()
 		ui.Row(c).Grow(1).MinHeight(0).Gap(bodyGap).Padding(padTop, padRight, padBottom, padLeft).AlignItems(ui.Stretch).Children(func() {
 			a.bodyCard(c, k)
 			a.rightColumn(c, k)

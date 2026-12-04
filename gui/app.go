@@ -271,6 +271,11 @@ func (a *App) applyClipboard(s string) {
 	a.changes = nil
 	a.last = nil
 	a.tr = nil
+	a.ws.applyFx = nil
+	a.ws.selLines = nil
+	a.ws.find.scoped = false
+	a.ws.find.pv, a.ws.find.pvSig = nil, ""
+	a.ws.find.reset()
 	a.clipAt = time.Now()
 }
 
